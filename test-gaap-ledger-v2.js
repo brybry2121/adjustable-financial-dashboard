@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');const ledger=require('./gaap-ledger-v2.js').create();
+const date='2026-01-01';const p=(id,lines,cashFlow='none')=>ledger.post({id,date,lines,cashFlow});
+p('capital',[{account:'1000',debit:500},{account:'3000',credit:500}],'financing');
+p('purchase',[{account:'1200',debit:200},{account:'1000',credit:200}],'operating');
+p('sale',[{account:'1000',debit:55},{account:'4000',credit:55},{account:'5000',debit:40},{account:'1200',credit:40}],'operating');
+const r=ledger.reports();assert.equal(r.incomeStatement.netIncome,15);assert.equal(r.balanceSheet.inventory,160);assert.equal(r.balanceSheet.cash,355);assert.equal(r.balanceSheet.assets,515);assert.equal(r.balanceSheet.equity,515);assert.equal(r.balanceSheet.balanced,true);assert.equal(r.cashFlow.reconciles,true);assert.equal(r.cashFlow.operating,-145);assert.equal(r.cashFlow.financing,500);assert.equal(r.trialBalance.debits,r.trialBalance.credits);
+assert.throws(()=>p('sale',[{account:'1000',debit:1},{account:'4000',credit:1}],'operating'),/duplicate/);
+assert.throws(()=>p('bad',[{account:'1000',debit:2},{account:'3000',credit:1}],'financing'),/balance/);
+assert.throws(()=>p('bad2',[{account:'1000',debit:2},{account:'3000',credit:2}]),/classification/);
+console.log('PASS: four report projections, journal balancing, cash reconciliation, duplicate prevention');

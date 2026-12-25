@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Financial & Inventory Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  
+  <div id="payment-box" style="display:none;">
+  <h2>Your free trial has ended</h2>
+  <p>Please subscribe to continue using the dashboard.</p>
+  <a href="https://buy.stripe.com/6oU8wQ4JIfHNg0ld9Ng3604">
+    <button class="pay-btn">Subscribe via Stripe</button>
+  </a>
+</div>
+  <div class="top-header">
+    <h1>Financial & Inventory Dashboard</h1>
+  </div>
+  <div id="dashboard-content">
+    <div class="navbar">
+      <button class="active" data-tab="income">Income Statement</button>
+      <button data-tab="balance">Balance Sheet</button>
+      <button data-tab="cashflow">Cash Flow</button>
+      <button data-tab="inventory">Inventory Management</button>
+    </div>
+    <div id="income" class="tab-section active"><div class="income-box"></div></div>
+    <div id="balance" class="tab-section"><div class="balance-box"></div></div>
+    <div id="cashflow" class="tab-section"><div class="cashflow-card"></div></div>
+    <div id="inventory" class="tab-section"><div class="dashboard-container"></div></div>
+  </div>
+<!-- V2 ACCOUNTING PREVIEW: DEVELOPMENT ONLY -->
+<div id="v2-preview" style="margin:20px; padding:20px; border:2px solid #0078d4; border-radius:8px;">
+  <h2>V2 Accounting Preview</h2>
+  <p>Read-only practice preview using fictional transactions.</p>
+  <p>No existing dashboard records will be imported or modified.</p>
+  <button type="button" id="v2-preview-button">
+    Load V2 Practice Preview
+  </button>
+  <pre id="v2-preview-results">No preview loaded yet.</pre>
+</div>
+<!-- V2 CASH AND CREDIT PRACTICE PREVIEW -->
+<div id="v2-cash-credit-preview"
+     style="margin:20px; padding:20px; border:2px solid #28a745; border-radius:8px;">
+
+  <h2>V2 Cash & Credit Accounting Preview</h2>
+
+  <p>Practice cash purchases, credit purchases, cash sales, and credit sales.</p>
+
+  <p>Fictional transactions only. Existing dashboard records remain unchanged.</p>
+
+  <button type="button" id="v2-cash-credit-button">
+    Load Cash & Credit Practice Preview
+  </button>
+
+  <pre id="v2-cash-credit-results">No cash or credit preview loaded yet.</pre>
+
+</div>
+  <!-- Stripe Payment Section for Subscription -->
+  <div id="stripe-payment" style="max-width:400px; margin:2em auto; padding:2em; border:1px solid #eee; text-align: center; display:none;">
+    <h2>Subscribe for Full Access</h2>
+    <p style="margin-bottom: 1em;">Unlock the full dashboard by subscribing below</p>
+    <!-- Stripe link with redirect to success.html (replace yourdomain.com with your real domain) -->
+    <a href="https://buy.stripe.com/6oU8wQ4JIfHNg0ld9Ng3604?redirect=https://yourdomain.com/success.html" target="_blank" rel="noopener">
+      <button style="padding: 1em 2em; font-size: 1.2em; background: #635bff; color: #fff; border: none; border-radius: 5px; cursor: pointer;">
+        Upgrade to Premium
+      </button>
+    </a>
+    <form id="add-form" autocomplete="off">
+  <input required id="sku" placeholder="SKU" maxlength="12">
+  <input required id="name" placeholder="Name">
+  <input required id="unit-cost" type="number" min="0" step="0.01" placeholder="Unit Cost">
+  <input required id="selling-price" type="number" min="0" step="0.01" placeholder="Selling Price">
+  <input required id="available-qty" type="number" min="0" step="1" placeholder="Available Qty">
+  <!-- Add Depreciation Rate Here -->
+  <input id="depreciation-rate" type="number" min="0" max="100" step="0.01" placeholder="Depreciation % (per year)">
+  <!-- ...other fields... -->
+  <button type="submit">Add Item</button>
+</form>
+    <p style="color: green; margin-top: 1em;">You will be redirected to a secure Stripe checkout.</p>
+    <p style="color: #555; margin-top: 1em;">Your 14-day free trial will end before payment is needed.</p>
+  </div>
+
+  <div id="dashboard-access-link" style="text-align:center; margin-top:2em;">
+    <p>Already subscribed?</p>
+    <a href="/" style="font-weight:bold;">Access Dashboard</a>
+  </div>
+
+  <script src="dashboard.js"></script>
+  <script src="linkstatus.js"></script>
+  <script src="inventoryActions.js"></script>
+   <script src="updateLinkedStatements.js"></script>
+<script src="gaap-ledger-v2.js"></script>
+<script src="v2-preview.js"></script>
+<script src="v2-cash-credit-adapter.js"></script>
+<script src="v2-cash-credit-preview.js"></script>
+<script src="v2-ledger-bridge.js"></script>
+<script src="v2-live-integration.js"></script>
+</body>
+</html>

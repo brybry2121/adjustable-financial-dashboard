@@ -1,0 +1,1 @@
+PASS: cash/credit purchases and sales survive reopening.
