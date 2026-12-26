@@ -82,6 +82,33 @@ const stored = localStorage.getItem('businessDashboardData_SafeV2');
   }
 }
 
+function roundMoney(amount) {
+  return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+}
+
+function calculateNetIncome() {
+  const revenue = businessData.incomeStatement.revenues.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const cogs = businessData.incomeStatement.purchases.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const operatingExpenses = businessData.incomeStatement.operatingExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const otherIncome = businessData.incomeStatement.otherIncome.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const otherExpenses = businessData.incomeStatement.otherExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const taxes = businessData.incomeStatement.taxes.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+  return roundMoney(revenue - cogs - operatingExpenses + otherIncome - otherExpenses - taxes);
+}
+
+function calculateNetCashChange() {
+  const cashFlow = businessData.cashFlow;
+  const operating = cashFlow.operIn.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+    - cashFlow.operOut.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const investing = cashFlow.invIn.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+    - cashFlow.invOut.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const financing = cashFlow.finIn.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+    - cashFlow.finOut.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+  return roundMoney(operating + investing + financing);
+}
+
 // ============================
 // TAB NAVIGATION
 // ============================
@@ -524,12 +551,14 @@ function addBalanceItem(category) {
   nameInput.value = '';
   amountInput.value = '';
   
+  syncFinancialStatements();
   saveData();
   renderBalanceSheet();
 }
 
 function deleteBalanceItem(category, index) {
   businessData.balanceSheet[category].splice(index, 1);
+  syncFinancialStatements();
   saveData();
   renderBalanceSheet();
 }
@@ -741,12 +770,14 @@ function addCashFlowItem(category) {
   nameInput.value = '';
   amountInput.value = '';
   
+  syncFinancialStatements();
   saveData();
   renderCashFlow();
 }
 
 function deleteCashFlowItem(category, index) {
   businessData.cashFlow[category].splice(index, 1);
+  syncFinancialStatements();
   saveData();
   renderCashFlow();
 }
@@ -904,48 +935,47 @@ function addInventoryItem(event) {
     category: document.getElementById('inv-category').value,
     taxCode: document.getElementById('inv-taxCode').value,
     taxExempt: document.getElementById('inv-taxExempt').checked,
-paymentMethod: document.getElementById('inv-paymentMethod').value,
+    paymentMethod: document.getElementById('inv-paymentMethod').value,
     dateAdded: new Date().toISOString()
   };
   
-  // Validate
-  if (!item.sku || !item.name || isNaN(item.unitCost) || isNaN(item.sellingPrice) || isNaN(item.availableQty)) {
-    alert('Please fill in all required fields correctly');
+  if (!item.sku || !item.name || !item.category || !item.taxCode || !item.paymentMethod) {
+    alert('Please fill in all required fields correctly.');
+    return;
+  }
+
+  if (
+    !Number.isFinite(item.unitCost) ||
+    item.unitCost < 0 ||
+    !Number.isFinite(item.sellingPrice) ||
+    item.sellingPrice < 0 ||
+    !Number.isSafeInteger(item.availableQty) ||
+    item.availableQty < 0
+  ) {
+    alert('Unit cost, selling price, and quantity must be valid nonnegative numbers.');
+    return;
+  }
+
+  if (businessData.inventory.some(existing => existing.sku.toLowerCase() === item.sku.toLowerCase())) {
+    alert('An inventory item with this SKU already exists.');
     return;
   }
   
   businessData.inventory.push(item);
   
-  // Auto-update balance sheet - add inventory as current asset
-  const inventoryValue = item.unitCost * item.availableQty;
-  const existingInventoryAsset = businessData.balanceSheet.currentAssets.findIndex(a => a.name === 'Inventory');
-  
-  if (existingInventoryAsset >= 0) {
-    businessData.balanceSheet.currentAssets[existingInventoryAsset].amount += inventoryValue;
+  const inventoryValue = roundMoney(item.unitCost * item.availableQty);
+
+  if (item.paymentMethod === 'cash') {
+    businessData.cashFlow.operOut.push({
+      name: `Inventory Purchase: ${item.name}`,
+      amount: inventoryValue
+    });
   } else {
-    businessData.balanceSheet.currentAssets.push({
-      name: 'Inventory',
+    businessData.balanceSheet.currentLiabilities.push({
+      name: `Accounts Payable: ${item.name}`,
       amount: inventoryValue
     });
   }
-  
-  // Auto-update cash flow - inventory purchase as operating outflow
- // Handle cash and credit purchases separately.
-if (item.paymentMethod === 'cash') {
-
-  businessData.cashFlow.operOut.push({
-    name: `Inventory Purchase: ${item.name}`,
-    amount: inventoryValue
-  });
-
-} else if (item.paymentMethod === 'credit') {
-
-  businessData.balanceSheet.currentLiabilities.push({
-    name: `Accounts Payable: ${item.name}`,
-    amount: inventoryValue
-  });
-
-}
   
   saveData();
   syncFinancialStatements();
@@ -969,15 +999,21 @@ function removeInventoryItem(index) {
   const item = businessData.inventory[index];
   const inventoryValue = item.unitCost * item.availableQty;
   
-  // Remove from inventory
   businessData.inventory.splice(index, 1);
-  
-  // Update balance sheet - reduce inventory asset
-  const existingInventoryAsset = businessData.balanceSheet.currentAssets.findIndex(a => a.name === 'Inventory');
-  if (existingInventoryAsset >= 0) {
-    businessData.balanceSheet.currentAssets[existingInventoryAsset].amount -= inventoryValue;
-    if (businessData.balanceSheet.currentAssets[existingInventoryAsset].amount <= 0) {
-      businessData.balanceSheet.currentAssets.splice(existingInventoryAsset, 1);
+
+  if (item.paymentMethod === 'cash') {
+    const purchaseIndex = businessData.cashFlow.operOut.findIndex(
+      entry => entry.name === `Inventory Purchase: ${item.name}`
+    );
+    if (purchaseIndex >= 0) {
+      businessData.cashFlow.operOut.splice(purchaseIndex, 1);
+    }
+  } else if (item.paymentMethod === 'credit') {
+    const payableIndex = businessData.balanceSheet.currentLiabilities.findIndex(
+      entry => entry.name === `Accounts Payable: ${item.name}`
+    );
+    if (payableIndex >= 0) {
+      businessData.balanceSheet.currentLiabilities.splice(payableIndex, 1);
     }
   }
   
@@ -993,25 +1029,12 @@ function removeInventoryItem(index) {
 // ============================
 
 function syncFinancialStatements() {
-  // Update retained earnings from net income
-  const totalRevenue = businessData.incomeStatement.revenues.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalCOGS = businessData.incomeStatement.purchases.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalOperatingExpenses = businessData.incomeStatement.operatingExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalOtherIncome = businessData.incomeStatement.otherIncome.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalOtherExpenses = businessData.incomeStatement.otherExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalTaxes = businessData.incomeStatement.taxes.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  businessData.balanceSheet.retainedEarnings = calculateNetIncome();
   
-  const grossProfit = totalRevenue - totalCOGS;
-  const operatingIncome = grossProfit - totalOperatingExpenses;
-  const netIncome = operatingIncome + totalOtherIncome - totalOtherExpenses - totalTaxes;
-  
-  businessData.balanceSheet.retainedEarnings = netIncome;
-  
-  // Sync inventory value to balance sheet
   const totalInventoryValue = businessData.inventory.reduce((sum, item) => 
     sum + (Number(item.unitCost || 0) * Number(item.availableQty || 0)), 0
   );
-  
+
   const existingInventoryAsset = businessData.balanceSheet.currentAssets.findIndex(a => a.name === 'Inventory');
   if (existingInventoryAsset >= 0) {
     businessData.balanceSheet.currentAssets[existingInventoryAsset].amount = totalInventoryValue;
@@ -1020,6 +1043,48 @@ function syncFinancialStatements() {
       name: 'Inventory',
       amount: totalInventoryValue
     });
+  }
+
+  const netCashChange = calculateNetCashChange();
+  const derivedCashIndex = businessData.balanceSheet.currentAssets.findIndex(
+    asset => asset.name === 'Cash' && asset.derived === true
+  );
+  const manualCashAssets = businessData.balanceSheet.currentAssets.filter(
+    asset => asset.name === 'Cash' && asset.derived !== true
+  );
+  const openingCash = manualCashAssets.reduce(
+    (sum, asset) => sum + Number(asset.amount || 0),
+    0
+  );
+
+  businessData.balanceSheet.currentAssets = businessData.balanceSheet.currentAssets.filter(
+    asset => !(asset.name === 'Cash' && asset.derived === true)
+  );
+
+  if (manualCashAssets.length === 0 && netCashChange !== 0) {
+    businessData.balanceSheet.currentAssets.push({
+      name: 'Cash',
+      amount: roundMoney(netCashChange),
+      derived: true
+    });
+  } else if (manualCashAssets.length > 0) {
+    const endingCash = roundMoney(openingCash + netCashChange);
+    businessData.balanceSheet.currentAssets = businessData.balanceSheet.currentAssets.filter(
+      asset => asset.name !== 'Cash'
+    );
+    if (endingCash !== 0) {
+      businessData.balanceSheet.currentAssets.push({
+        name: 'Cash',
+        amount: endingCash
+      });
+    }
+  } else {
+    const existingCashIndex = businessData.balanceSheet.currentAssets.findIndex(
+      asset => asset.name === 'Cash'
+    );
+    if (existingCashIndex >= 0) {
+      businessData.balanceSheet.currentAssets.splice(existingCashIndex, 1);
+    }
   }
   
   saveData();
@@ -1142,6 +1207,7 @@ function exportToCSV(reportType) {
 
 document.addEventListener('DOMContentLoaded', () => {
   loadData();
+  syncFinancialStatements();
   initializeTabNavigation();
   
   // Render all sections
@@ -1153,4 +1219,4 @@ document.addEventListener('DOMContentLoaded', () => {
   // Show dashboard (skip authentication for now)
   document.getElementById('dashboard-content').style.display = 'block';
   document.getElementById('payment-box').style.display = 'none';
-});A
+});

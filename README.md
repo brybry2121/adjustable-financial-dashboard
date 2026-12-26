@@ -68,8 +68,8 @@ Each section includes print and CSV export buttons. The browser's print dialog c
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/brybry2121/learning-business-dashboard.git
-   cd learning-business-dashboard
+   git clone https://github.com/brybry2121/adjustable-financial-dashboard.git
+   cd adjustable-financial-dashboard
    ```
 
 2. Open `index.html` in a modern browser.

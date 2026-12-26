@@ -73,32 +73,78 @@ function recordInventorySale(idx) {
     return;
   }
 
-  // Update only the existing practice dashboard data.
+  const paymentMethod = prompt(
+    `Payment method for "${item.name}" sale: enter "cash" or "credit"?`,
+    'cash'
+  );
+
+  if (paymentMethod === null) return;
+
+  const normalizedMethod = paymentMethod.trim().toLowerCase();
+  if (normalizedMethod !== 'cash' && normalizedMethod !== 'credit') {
+    alert('Payment method must be cash or credit.');
+    return;
+  }
+
   item.availableQty = available - quantity;
 
   businessData.incomeStatement.revenues.push({
-    name: item.name,
+    name: `${item.name} sale`,
     amount: revenue
   });
 
   businessData.incomeStatement.purchases.push({
-    name: item.name,
+    name: `COGS: ${item.name}`,
     amount: cogs
   });
 
+  if (normalizedMethod === 'cash') {
+    businessData.cashFlow.operIn.push({
+      name: `Inventory Sale: ${item.name}`,
+      amount: revenue
+    });
+  } else {
+    businessData.balanceSheet.currentAssets.push({
+      name: `Accounts Receivable: ${item.name}`,
+      amount: revenue
+    });
+  }
+
+  businessData.sales.push({
+    sku: item.sku,
+    name: item.name,
+    quantity,
+    revenue,
+    cogs,
+    paymentMethod: normalizedMethod,
+    date: new Date().toISOString()
+  });
+
+  syncFinancialStatements();
   saveData();
   refreshAllDashboards();
 }
 function recordInventoryExpense(idx) {
   const item = businessData.inventory[idx];
   const expenseAmount = prompt(`Enter expense amount for "${item.name}" (e.g., shipping, packaging):`);
-  if (!expenseAmount || isNaN(expenseAmount)) return;
+  if (!expenseAmount) return;
+
+  const amount = Number(expenseAmount);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100))) {
+    alert('Enter a valid positive expense amount.');
+    return;
+  }
 
   businessData.incomeStatement.operatingExpenses.push({
     name: `Expense: ${item.name}`,
-    amount: Number(expenseAmount)
+    amount: roundMoney(amount)
+  });
+  businessData.cashFlow.operOut.push({
+    name: `Inventory Expense: ${item.name}`,
+    amount: roundMoney(amount)
   });
 
+  syncFinancialStatements();
   saveData();
   refreshAllDashboards();
 }
@@ -106,35 +152,50 @@ function recordInventoryExpense(idx) {
 function recordInventoryLoan(idx) {
   const item = businessData.inventory[idx];
   const loanAmount = prompt(`Enter loan amount for "${item.name}":`);
-  if (!loanAmount || isNaN(loanAmount)) return;
+  if (!loanAmount) return;
+
+  const amount = Number(loanAmount);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100))) {
+    alert('Enter a valid positive loan amount.');
+    return;
+  }
 
   businessData.balanceSheet.longLiabilities.push({
     name: `Loan: ${item.name}`,
-    amount: Number(loanAmount)
+    amount: roundMoney(amount)
   });
 
   businessData.cashFlow.finIn.push({
     name: `Loan Received for ${item.name}`,
-    amount: Number(loanAmount)
+    amount: roundMoney(amount)
   });
 
+  syncFinancialStatements();
   saveData();
   refreshAllDashboards();
 }
 
 function recordInventoryTax(idx) {
   const item = businessData.inventory[idx];
-  if (typeof getTaxRate !== 'function') {
-    alert('Tax calculation function not found.');
+  const taxRate = typeof getTaxRate === 'function'
+    ? getTaxRate(item.zipCode, item.taxCode, item.taxExempt)
+    : ({ STD: 0.10, RED: 0.05, ZER: 0, EXE: 0 }[item.taxCode] || 0);
+  if (item.taxExempt) {
+    alert(`Tax for "${item.name}" is not applicable because the item is tax-exempt.`);
     return;
   }
-  const taxRate = getTaxRate(item.zipCode, item.taxCode, item.taxExempt);
-  const taxAmount = Number(item.unitCost) * Number(item.availableQty) * taxRate;
+
+  const taxAmount = roundMoney(Number(item.unitCost) * Number(item.availableQty) * Number(taxRate));
   if (taxAmount > 0) {
     businessData.incomeStatement.taxes.push({
       name: `Tax for ${item.name}`,
       amount: taxAmount
     });
+    businessData.balanceSheet.currentLiabilities.push({
+      name: `Tax Payable: ${item.name}`,
+      amount: taxAmount
+    });
+    syncFinancialStatements();
     saveData();
     refreshAllDashboards();
     alert(`Tax of $${taxAmount.toFixed(2)} for "${item.name}" recorded.`);
