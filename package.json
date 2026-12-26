@@ -4,7 +4,8 @@
   "description": "This project is a web-based dashboard for managing and visualizing core financial and inventory activities for small businesses and organizations.",
   "main": "dashboard.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test-gaap-ledger-v2.js && node test-v2-cash-credit-adapter.js && node test-v2-dashboard-inventory-bridge.js && node test-v2-inventory-integration.js && node test-v2-persistence.js && node test-v2-transaction-router.js",
+    "start": "python3 -m http.server 4173"
   },
   "keywords": [],
   "author": "",
