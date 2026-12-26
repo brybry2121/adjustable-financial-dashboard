@@ -40,7 +40,7 @@ let businessData = {
 
 function saveData() {
   try {
-localStorage.setItem('businessDashboardData_SafeV2', JSON.stringify(businessData));
+localStorage.setItem('adjustableDashboardData_V1', JSON.stringify(businessData));
   } catch (e) {
     console.error('Error saving data:', e);
   }
@@ -48,7 +48,7 @@ localStorage.setItem('businessDashboardData_SafeV2', JSON.stringify(businessData
 
 function loadData() {
   try {
-const stored = localStorage.getItem('businessDashboardData_SafeV2');
+const stored = localStorage.getItem('adjustableDashboardData_V1');
     if (stored) {
       businessData = JSON.parse(stored);
       // Ensure all required properties exist
