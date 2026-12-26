@@ -34,25 +34,43 @@
     }
 
     function compareLegacy() {
-      if (typeof businessData === 'undefined') {
-        throw new Error('Legacy dashboard data unavailable.');
+      try {
+        if (typeof businessData === 'undefined' || !businessData) {
+          return {
+            available: false,
+            reason: 'Legacy dashboard data unavailable.',
+            note: 'Comparison only. No records modified.'
+          };
+        }
+
+        const inventoryList = Array.isArray(businessData.inventory)
+          ? businessData.inventory
+          : [];
+
+        const legacyInventory = inventoryList.reduce(
+          (sum, item) =>
+            sum + Number(item?.unitCost || 0) *
+                  Number(item?.availableQty || 0),
+          0
+        );
+
+        const reports = ledger.reports ? ledger.reports() : null;
+        const v2Inventory = Number(reports?.inventory?.value ?? 0);
+
+        return {
+          available: true,
+          legacyInventory,
+          v2Inventory,
+          difference: legacyInventory - v2Inventory,
+          note: 'Comparison only. No records modified.'
+        };
+      } catch (err) {
+        return {
+          available: false,
+          reason: err.message,
+          note: 'Comparison only. No records modified.'
+        };
       }
-
-      const legacyInventory = businessData.inventory.reduce(
-        (sum, item) =>
-          sum + Number(item.unitCost || 0) *
-                Number(item.availableQty || 0),
-        0
-      );
-
-      const v2Inventory = ledger.reports().inventory.value;
-
-      return {
-        legacyInventory,
-        v2Inventory,
-        difference: legacyInventory - v2Inventory,
-        note: 'Comparison only. No records modified.'
-      };
     }
 
     return Object.freeze({
