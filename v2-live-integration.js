@@ -4,7 +4,8 @@
 (function (root) {
   'use strict';
 
-  const STORAGE_KEY = 'businessDashboardV2_Ledger';
+  const DASHBOARD_STORAGE_KEY = 'adjustableDashboardData_V1';
+  const V2_LEDGER_KEY = 'businessDashboardV2_Ledger';
 
   function createIntegration() {
     if (
@@ -33,7 +34,7 @@
       };
 
       localStorage.setItem(
-        STORAGE_KEY,
+        V2_LEDGER_KEY,
         JSON.stringify(data)
       );
 
@@ -79,49 +80,55 @@
     }
 
     function load() {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      try {
+        const stored = localStorage.getItem(V2_LEDGER_KEY);
 
-      if (!stored) return false;
+        if (!stored) return false;
 
-      const data = JSON.parse(stored);
+        const data = JSON.parse(stored);
 
-      if (
-        data.version !== 2 ||
-        !Array.isArray(data.transactions)
-      ) {
-        throw new Error('Invalid V2 saved data.');
-      }
-
-      // Rebuild in temporary objects first.
-      const nextLedger = GAAPLedgerV2.create();
-      const nextAdapter = V2CashCreditAdapter.create(nextLedger);
-      const nextIds = new Set();
-      const nextTransactions = [];
-
-      for (const record of data.transactions) {
-        if (!record || !record.id || nextIds.has(record.id)) {
-          throw new Error('Invalid or duplicate saved transaction.');
+        if (
+          !data ||
+          data.version !== 2 ||
+          !Array.isArray(data.transactions)
+        ) {
+          return false;
         }
 
-        if (record.type === 'purchase') {
-          nextAdapter.purchase(record);
-        } else if (record.type === 'sale') {
-          nextAdapter.sale(record);
-        } else {
-          throw new Error('Unsupported saved transaction type.');
+        // Rebuild in temporary objects first.
+        const nextLedger = GAAPLedgerV2.create();
+        const nextAdapter = V2CashCreditAdapter.create(nextLedger);
+        const nextIds = new Set();
+        const nextTransactions = [];
+
+        for (const record of data.transactions) {
+          if (!record || !record.id || nextIds.has(record.id)) {
+            return false;
+          }
+
+          if (record.type === 'purchase') {
+            nextAdapter.purchase(record);
+          } else if (record.type === 'sale') {
+            nextAdapter.sale(record);
+          } else {
+            return false;
+          }
+
+          nextIds.add(record.id);
+          nextTransactions.push(record);
         }
 
-        nextIds.add(record.id);
-        nextTransactions.push(record);
+        // Commit only after all records validate.
+        ledger = nextLedger;
+        adapter = nextAdapter;
+        ids = nextIds;
+        transactions = nextTransactions;
+
+        return data;
+      } catch (err) {
+        console.warn('V2LiveIntegration.load() skipped invalid snapshot:', err);
+        return false;
       }
-
-      // Commit only after all records validate.
-      ledger = nextLedger;
-      adapter = nextAdapter;
-      ids = nextIds;
-      transactions = nextTransactions;
-
-      return data;
     }
 
     return Object.freeze({
@@ -129,7 +136,11 @@
       sale,
       reports,
       save,
-      load
+      load,
+      storageKeys: Object.freeze({
+        dashboard: DASHBOARD_STORAGE_KEY,
+        v2Ledger: V2_LEDGER_KEY
+      })
     });
   }
 
